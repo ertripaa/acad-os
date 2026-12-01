@@ -1,8 +1,10 @@
+<!-- ACAD//OS v0.8 · Changelog: (1) Moodle con 3 proxies y timeout de 6 s, y carga manual del archivo .ics; (2) selector de color estilo terminal con paleta, HEX y RGB en vivo; (3) recuperaciones en eventos (RECUP) y en la calculadora de notas con nota original tachada; (4) escapeHTML, CSP y cifrado AES-GCM opcional del Gist con clave maestra; (5) box-sizing global y ajustes responsive -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://api.github.com https://gist.githubusercontent.com https://ntfy.sh https://corsproxy.io https://api.codetabs.com https://api.allorigins.win; img-src 'self' data: blob: https:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>ACAD//OS · Gestor académico</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -41,12 +43,14 @@ input[type=checkbox]{accent-color:var(--accent);width:1rem;height:1rem}
 ::-webkit-scrollbar-thumb:hover{background:var(--accent)}
 ::-webkit-scrollbar-corner{background:#050505}
 @supports (-moz-appearance:none){*{scrollbar-width:thin;scrollbar-color:#1E222A #050505}*:hover{scrollbar-color:var(--accent) #050505}}
+*,*::before,*::after{box-sizing:border-box}
+img,svg{max-width:100%}
 </style>
 </head>
 <body>
 <header class="sticky top-0 z-40 bg-bg border-b border-line">
  <div class="flex flex-wrap items-center justify-between gap-2 px-3 md:px-6 py-3">
-  <div class="flex items-center gap-3 whitespace-nowrap"><span class="font-bold text-acid tracking-wider">■ ACAD//OS</span><span class="text-sm text-[#94A3B8] border border-[#22252A] px-2 py-0.5">v0.7 // FASE ALFA</span></div>
+  <div class="flex items-center gap-3 whitespace-nowrap"><span class="font-bold text-acid tracking-wider">■ ACAD//OS</span><span class="text-sm text-[#94A3B8] border border-[#22252A] px-2 py-0.5">v0.8 // FASE ALFA</span></div>
   <div class="flex flex-wrap items-center justify-end gap-2">
    <span id="syncState" class="hidden sm:inline text-mute">○ LOCAL</span>
    <button class="btn btn-sm" id="btnPad">[ >_ NOTAS ]</button>
@@ -176,8 +180,8 @@ function focusItems(){
 
 function renderMando(){
  const cc=h=>h<48?'#FF2A55':h<=120?'#B4FF00':'#00E5FF';
- const R=S.events.filter(e=>isEx(e)&&due(e)>=Date.now()).sort((a,b)=>due(a)-due(b)).slice(0,3);
- $('radar').innerHTML=R.length?R.map(e=>{const h=hrs(e),c=cc(h);return `<div class="bg-bg p-3 border border-line" style="border-left:4px solid ${c}"><div class="flex justify-between gap-2 text-sm"><span style="color:${c}">■ ${h<48?'URGENTE':h<=120?'PRÓXIMA':'PLANIFICAR'}</span><span class="text-mute">${h<48?'EN '+Math.max(1,Math.round(h))+' H':'EN '+Math.floor(h/24)+' DÍAS'}</span></div><div class="font-bold mt-1 break-words">${esc(e.title)}</div><div class="text-mute text-sm">${esc(e.subject||'—')} · ${e.type.toUpperCase()} · ${fmt(e.date)}${e.time?' '+e.time:''}</div></div>`;}).join(''):'<div class="text-mute">> SIN ENTREGAS NI EXÁMENES PRÓXIMOS</div>';
+ const R=S.events.filter(e=>isEx(e)&&due(e)>=Date.now()).sort((a,b)=>(b.rec?1:0)-(a.rec?1:0)||due(a)-due(b)).slice(0,3);
+ $('radar').innerHTML=R.length?R.map(e=>{const h=hrs(e),c=cc(h);return `<div class="bg-bg p-3 border border-line" style="border-left:4px solid ${c}"><div class="flex justify-between gap-2 text-sm"><span style="color:${c}">■ ${e.rec?'[ RECUP ] ':''}${h<48?'URGENTE':h<=120?'PRÓXIMA':'PLANIFICAR'}</span><span class="text-mute">${h<48?'EN '+Math.max(1,Math.round(h))+' H':'EN '+Math.floor(h/24)+' DÍAS'}</span></div><div class="font-bold mt-1 break-words">${esc(e.title)}</div><div class="text-mute text-sm">${esc(e.subject||'—')} · ${e.type.toUpperCase()} · ${fmt(e.date)}${e.time?' '+e.time:''}</div></div>`;}).join(''):'<div class="text-mute">> SIN ENTREGAS NI EXÁMENES PRÓXIMOS</div>';
  const F=focusItems(),dn=F.filter(i=>i.done).length,pct=F.length?Math.round(dn/F.length*100):0,sg=Math.round(pct/10);
  $('progress').innerHTML=`<div class="text-acid font-bold">[${'■'.repeat(sg)}${'□'.repeat(10-sg)}] ${pct}%</div><div class="text-mute text-sm">${dn}/${F.length} COMPLETADAS</div>`;
  if(lastPct!==null){if(lastPct<50&&pct>=50&&pct<100)toast('>> 50% DEL FOCO · SIGUE ASÍ');if(lastPct<100&&pct===100)toast('>> FOCO 100% · SISTEMA AL DÍA');}
@@ -209,11 +213,11 @@ function tplDefault(){return{
  examen:{t:'// EXAMEN: {asignatura}',m:'{titulo}\nFecha: {fecha} {hora}',tag:'rotating_light',icon:''},
  entrega:{t:'// ENTREGA: {asignatura}',m:'Actividad: {titulo}\nHora límite: {hora} · {fecha}',tag:'memo',icon:''},
  practica:{t:'// SESIÓN {tipo}: {asignatura}',m:'Tema a repasar: {titulo}\n{fecha} {hora}',tag:'terminal',icon:''},
- cambio:{t:'// CLASE ACTUAL: {asignatura}',m:'Horario: {hora} - {fin} | Aula: {aula}',tag:'clock3',icon:''}};}
+ recup:{t:'// RECUPERACIÓN: {asignatura}',m:'{titulo}\nFecha: {fecha} {hora}',tag:'warning',icon:''},cambio:{t:'// CLASE ACTUAL: {asignatura}',m:'Horario: {hora} - {fin} | Aula: {aula}',tag:'clock3',icon:''}};}
 const fill=(s,v)=>String(s||'').replace(/\{(\w+)\}/g,(m,k)=>v[k]!==undefined?v[k]:m);
 const TK={Examen:'examen',Entrega:'entrega',Práctica:'practica',Repaso:'practica'};
 function mkMsg(k,v){const T=(S.tpl||tplDefault())[k]||tplDefault()[k];return{title:fill(T.t,v),msg:fill(T.m,v),tags:String(T.tag||'').replace(/[^A-Za-z0-9_,+-]/g,'')||'bell',icon:T.icon||''};}
-const tpl=e=>mkMsg(TK[e.type]||'practica',{asignatura:e.subject||'GENERAL',titulo:e.title,hora:e.time||'sin hora',fin:'',aula:'',fecha:fmt(e.date),tipo:TL[e.type]||e.type});
+const tpl=e=>mkMsg(e.rec?'recup':(TK[e.type]||'practica'),{asignatura:e.subject||'GENERAL',titulo:e.title,hora:e.time||'sin hora',fin:'',aula:'',fecha:fmt(e.date),tipo:TL[e.type]||e.type});
 const clsTpl=c=>mkMsg('cambio',{asignatura:c.subject,titulo:c.subject,hora:c.start,fin:c.end,aula:c.room||'—',fecha:'',tipo:'CLASE'});
 function scheduleDue(){
  if(!ntfyOn())return;
@@ -284,7 +288,7 @@ function renderCal(){
 }
 function evRow(e){
  const c=col(e),dd=dLeft(e),cd=dd<=0?'HOY':dd===1?'MAÑANA':`EN ${dd} DÍAS`,pu=S.pushed['ev:'+e.id];
- return `<div class="bg-bg border border-line p-3" style="border-left:4px solid ${c}" data-ev="${e.id}"><div class="flex flex-wrap justify-between gap-2 text-sm"><span class="font-bold" style="color:${c}">■ ${TL[e.type]||e.type} · ${cd}</span><span class="text-mute">${fmt(e.date)}${e.time?' · '+e.time:''}</span></div><div class="font-bold mt-1 break-words">${e.src==='moodle'?'<span class="text-xs text-mute">[ MOODLE ]</span> ':''}${esc(e.title)}</div><div class="text-mute text-sm break-words">${esc(e.subject||'GENERAL')}${pu?' · AVISO PROGRAMADO':''}</div><div class="flex flex-wrap gap-2 mt-3"><button class="btn btn-sm" data-act="test">[ TEST PUSH ]</button><button class="btn btn-sm" data-act="done">[ ■ HECHO ]</button><button class="btn btn-sm btn-x" data-act="delEv">[ x ]</button></div></div>`;
+ return `<div class="bg-bg border border-line p-3" style="border-left:4px solid ${c}" data-ev="${e.id}"><div class="flex flex-wrap justify-between gap-2 text-sm"><span class="font-bold" style="color:${c}">■ ${TL[e.type]||e.type} · ${cd}</span><span class="text-mute">${fmt(e.date)}${e.time?' · '+e.time:''}</span></div><div class="font-bold mt-1 break-words">${e.src==='moodle'?'<span class="text-xs text-mute">[ MOODLE ]</span> ':''}${esc(e.title)}</div><div class="text-mute text-sm break-words">${esc(e.subject||'GENERAL')}${e.rec?' · <span class="text-xs font-bold" style="color:#F59E0B">[ RECUP ]</span>':''}${pu?' · AVISO PROGRAMADO':''}</div><div class="flex flex-wrap gap-2 mt-3"><button class="btn btn-sm" data-act="test">[ TEST PUSH ]</button><button class="btn btn-sm" data-act="done">[ ■ HECHO ]</button><button class="btn btn-sm btn-x" data-act="delEv">[ x ]</button></div></div>`;
 }
 function rowAct(e){
  const b=e.target.closest('[data-act]');if(!b)return;
@@ -312,12 +316,12 @@ function openDay(ds){
    <label class="block"><span class="text-mute text-sm">> HORA</span><input class="inp" type="time" name="time"></label>
    <label class="block"><span class="text-mute text-sm">> AVISO PUSH</span><select class="inp" name="rem"><option value="1440">24 H ANTES</option><option value="60">1 H ANTES</option><option value="15">15 MIN ANTES</option></select></label>
   </div>
-  <div class="flex flex-wrap gap-2 items-center"><span class="text-mute text-sm">> COLOR</span>${SWC.map(c=>`<button type="button" class="sw" data-sw="${c}" style="background:${c}"></button>`).join('')}<input class="inp" type="color" id="dayC" name="color" value="${colorFor('','Examen')}" style="width:3rem;height:2.4rem;padding:.2rem"></div>
-  <div class="flex justify-end"><button class="btn btn-pri" type="submit">[ + AÑADIR EVENTO ]</button></div>
+  <div class="flex flex-wrap gap-2 items-center"><span class="text-mute text-sm">> COLOR</span>${SWC.map(c=>`<button type="button" class="sw" data-sw="${c}" style="background:${c}"></button>`).join('')}<input type="hidden" id="dayC" name="color" value="${colorFor('','Examen')}"><button type="button" class="btn btn-sm" data-cp="day"><span class="cpchip inline-block w-3 h-3" style="background:${colorFor('','Examen')}"></span>[ COLOR ]</button></div>
+  <div class="flex flex-wrap gap-3 items-end"><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="rec">[ RECUPERACIÓN ]</label><label class="block flex-1 min-w-[12rem]"><span class="text-mute text-sm">> VINCULAR A</span><select class="inp" name="link"><option value="">— ninguno —</option>${S.events.filter(x=>!x.ok&&!x.rec&&x.type!=='Repaso').map(x=>`<option value="${x.id}">${esc(x.subject||'GENERAL')} · ${esc(x.title)} · ${fmt(x.date)}</option>`).join('')}</select></label></div><div class="flex justify-end"><button class="btn btn-pri" type="submit">[ + AÑADIR EVENTO ]</button></div>
  </form></div>`);
- $('dayS').onchange=$('dayT').onchange=()=>$('dayC').value=colorFor($('dayS').value,$('dayT').value);
+ $('dayS').onchange=$('dayT').onchange=()=>{$('dayC').value=colorFor($('dayS').value,$('dayT').value);paintCP();};
  $('dayF').onsubmit=x=>{x.preventDefault();const f=new FormData($('dayF'));
-  S.events.push({id:uid(),title:f.get('title').trim(),subject:f.get('subject'),type:f.get('type'),date:ds,time:f.get('time')||'',color:f.get('color'),rem:+f.get('rem')||1440,ok:false});
+  S.events.push({id:uid(),title:f.get('title').trim(),subject:f.get('subject'),type:f.get('type'),date:ds,time:f.get('time')||'',color:f.get('color'),rem:+f.get('rem')||1440,ok:false,rec:!!f.get('rec'),link:f.get('link')||''});
   save();toast('> EVENTO GUARDADO');renderAll();scheduleDue();openDay(ds);
  };
 }
@@ -328,10 +332,10 @@ function colorFor(sub,type){const sj=S.subjects.find(x=>x.name===sub),a=sj&&sj.c
 function delEvt(ev){if(ev.uid){S.mdel=S.mdel||[];S.mdel.push(ev.uid);}S.events=S.events.filter(x=>x!==ev);}
 function readMap(){const ks=[...document.querySelectorAll('[data-mdk]')],ss=[...document.querySelectorAll('[data-mds]')];return ks.map((el,i)=>({k:el.value.trim(),s:ss[i]?ss[i].value:''}));}
 async function fetchIcs(url){
- const e=encodeURIComponent(url),prox=[`https://api.allorigins.win/raw?url=${e}`,`https://corsproxy.io/?${e}`];
+ const e=encodeURIComponent(url),prox=[`https://corsproxy.io/?url=${e}`,`https://api.codetabs.com/v1/proxy?quest=${e}`,`https://api.allorigins.win/raw?url=${e}`];
  let err=new Error('red');
  for(const u of prox){
-  const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),8000);
+  const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),6000);
   try{const r=await fetch(u,{signal:ctl.signal});if(!r.ok)throw new Error('HTTP '+r.status);const txt=await r.text();if(!/BEGIN:VCALENDAR/.test(txt))throw new Error('ICS no válido');return txt;}
   catch(x){err=x;}
   finally{clearTimeout(t);}
@@ -365,40 +369,102 @@ function matchSubj(it){
  const sj=S.subjects.find(x=>x.name.toLowerCase()===it.cat.toLowerCase());
  return sj?sj.name:(it.cat||'GENERAL');
 }
+async function importIcs(txt,manual){
+ if(!/BEGIN:VCALENDAR/.test(txt))throw new Error('ICS no válido');
+ const items=parseIcs(txt);let add=0,upd=0;S.mdel=S.mdel||[];S.pushed=S.pushed||{};
+ items.forEach(it=>{
+  if(S.mdel.includes(it.uid))return;
+  const ex=S.events.find(e=>e.uid===it.uid);
+  if(ex){if(!ex.ok&&(ex.date!==it.date||ex.time!==it.time)){ex.date=it.date;ex.time=it.time;delete S.pushed['ev:'+ex.id];upd++;}return;}
+  const sb=matchSubj(it);
+  S.events.push({id:uid(),uid:it.uid,src:'moodle',title:it.title,subject:sb,type:it.type,date:it.date,time:it.time,color:colorFor(sb,it.type),rem:1440,ok:false});
+  add++;
+ });
+ save();scheduleDue();renderAll();
+ mdState('● OK · '+add+' NUEVOS · '+upd+' ACTUALIZADOS');
+ if(manual)toast('> MOODLE: '+add+' NUEVOS');
+ return add;
+}
 async function syncMoodle(manual){
  const url=CFG.moodle&&CFG.moodle.url;
  if(!url){if(manual)toast('> PEGA PRIMERO LA URL .ICS');return;}
  mdState('◌ SINCRONIZANDO...');
- try{
-  const items=parseIcs(await fetchIcs(url));
-  let add=0,upd=0;S.mdel=S.mdel||[];S.pushed=S.pushed||{};
-  items.forEach(it=>{
-   if(S.mdel.includes(it.uid))return;
-   const ex=S.events.find(e=>e.uid===it.uid);
-   if(ex){if(!ex.ok&&(ex.date!==it.date||ex.time!==it.time)){ex.date=it.date;ex.time=it.time;delete S.pushed['ev:'+ex.id];upd++;}return;}
-   const sb=matchSubj(it);
-   S.events.push({id:uid(),uid:it.uid,src:'moodle',title:it.title,subject:sb,type:it.type,date:it.date,time:it.time,color:colorFor(sb,it.type),rem:1440,ok:false});
-   add++;
-  });
-  save();scheduleDue();renderAll();
-  mdState('● OK · '+add+' NUEVOS · '+upd+' ACTUALIZADOS');
-  if(manual)toast('> MOODLE SINCRONIZADO');
- }catch(err){mdState('✖ ERROR DE RED');if(manual)toast('> ERROR DE RED · MOODLE NO RESPONDE');}
+ try{await importIcs(await fetchIcs(url),manual);}
+ catch(err){mdState('✖ ERROR DE RED · USA SUBIR ARCHIVO .ICS');if(manual)toast('> ERROR DE RED · PRUEBA CON EL ARCHIVO .ICS');}
 }
+document.addEventListener('change',e=>{
+ if(e.target.id!=='mdFile')return;
+ const f=e.target.files&&e.target.files[0];if(!f)return;
+ const r=new FileReader();
+ r.onload=()=>{importIcs(String(r.result),true).catch(()=>{mdState('✖ ARCHIVO NO VÁLIDO');toast('> EL ARCHIVO NO ES UN .ICS VÁLIDO');});};
+ r.onerror=()=>{mdState('✖ ARCHIVO NO LEÍDO');toast('> NO SE PUDO LEER EL ARCHIVO');};
+ r.readAsText(f);e.target.value='';
+});
+function escapeHTML(str){return esc(str);}
+const PAL12=['#B4FF00','#00E5FF','#F59E0B','#FF2A55','#A855F7','#FF00AA','#39FF14','#FFFF00','#FF6B00','#00FFFF','#7CFC00','#E6E6E6'];
+let CPK=null;
+function cpCur(k){
+ if(k==='acc')return CFG.accent||'#B4FF00';
+ if(k==='day')return ($('dayC')&&$('dayC').value)||'#B4FF00';
+ const i=k.indexOf(':'),t=k.slice(0,i),id=k.slice(i+1);
+ if(t==='subj'){const sj=subj(id);return (sj&&sj.color)||'#B4FF00';}
+ return typC(id);
+}
+function cpSet(k,c){
+ if(k==='acc'){CFG.accent=c;applyAccent();saveCfg();return;}
+ if(k==='day'){if($('dayC'))$('dayC').value=c;return;}
+ const i=k.indexOf(':'),t=k.slice(0,i),id=k.slice(i+1);
+ if(t==='subj'){const sj=subj(id);if(sj){sj.color=c;save();renderAll();}return;}
+ S.tc=S.tc||{};S.tc[id]=c;save();renderAll();
+}
+function paintCP(){document.querySelectorAll('[data-cp] .cpchip').forEach(ch=>{ch.style.background=cpCur(ch.parentNode.dataset.cp);});}
+function hideCP(){const b=$('cpBox');if(b)b.remove();CPK=null;}
+function cpHTML(c){const h=c.replace('#',''),r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16);
+ return `<div class="flex justify-between items-center mb-3"><span class="font-bold text-acid text-sm">// COLOR</span><button class="btn btn-sm btn-x" data-cpx>[ x ]</button></div><div class="grid grid-cols-6 gap-1 mb-3">${PAL12.map(p=>`<button class="sw" data-cpc="${p}" style="background:${p}"></button>`).join('')}</div><div id="cpPrev" class="h-8 mb-3 border border-line" style="background:${c}"></div><label class="block mb-2"><span class="text-mute text-sm">> HEX</span><input class="inp" id="cpHex" value="${c}" maxlength="7" spellcheck="false"></label><div class="grid grid-cols-3 gap-2">${[['R',r],['G',g],['B',b]].map(([n,v])=>`<label class="block"><span class="text-mute text-sm">> ${n}</span><input class="inp" type="number" min="0" max="255" data-cpr="${n}" value="${v}"></label>`).join('')}</div>`;}
+function openCP(el,k){
+ hideCP();CPK=k;
+ const b=document.createElement('div');b.id='cpBox';
+ b.className='fixed z-[70] w-72 max-w-[92vw] bg-panel p-3';b.style.border='1px solid #2E3440';
+ b.innerHTML=cpHTML(cpCur(k));
+ document.body.appendChild(b);
+ const r=el.getBoundingClientRect();
+ b.style.left=Math.max(8,Math.min(r.left,innerWidth-296))+'px';
+ b.style.top=Math.max(8,Math.min(r.bottom+6,innerHeight-380))+'px';
+}
+function cpApply(c,f={hex:true,rgb:true}){
+ if(!CPK)return;cpSet(CPK,c);
+ const p=$('cpPrev');if(p)p.style.background=c;
+ if(f.hex&&$('cpHex'))$('cpHex').value=c;
+ if(f.rgb){const v=c.replace('#',''),rr={R:parseInt(v.slice(0,2),16),G:parseInt(v.slice(2,4),16),B:parseInt(v.slice(4,6),16)};['R','G','B'].forEach(n=>{const x=document.querySelector(`[data-cpr="${n}"]`);if(x)x.value=rr[n];});}
+ paintCP();
+}
+document.addEventListener('click',e=>{
+ const cp=e.target.closest('[data-cp]');
+ if(cp){openCP(cp,cp.dataset.cp);return;}
+ const pc=e.target.closest('[data-cpc]');if(pc){cpApply(pc.dataset.cpc);return;}
+ if(e.target.closest('[data-cpx]')){hideCP();return;}
+ if(CPK&&!e.target.closest('#cpBox'))hideCP();
+});
+document.addEventListener('input',e=>{
+ if(!CPK)return;
+ if(e.target.id==='cpHex'){const v=e.target.value.trim();if(/^#[0-9a-f]{6}$/i.test(v))cpApply(v.toUpperCase(),{hex:false,rgb:true});return;}
+ if(e.target.dataset&&e.target.dataset.cpr){const g=n=>Math.max(0,Math.min(255,parseInt(document.querySelector(`[data-cpr="${n}"]`).value)||0));cpApply('#'+[g('R'),g('G'),g('B')].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase(),{hex:true,rgb:false});}
+});
 function openAjustes(){
- const N=CFG.ntfy||{},M=CFG.moodle||{url:'',auto:false,map:[]},acc=CFG.accent||'#B4FF00',fs=CFG.fs||'normal',en=CFG.lang==='en',T=S.tpl||tplDefault();
+ const N=CFG.ntfy||{},M=CFG.moodle||{url:'',auto:false,map:[]},acc=CFG.accent||'#B4FF00',fs=CFG.fs||'normal',en=CFG.lang==='en',T=Object.assign(tplDefault(),S.tpl||{});
  const box=(t,b,c='')=>`<div class="border border-line bg-bg p-4 space-y-3 ${c}"><div class="font-bold text-acid">${t}</div>${b}</div>`;
- const tk=[['examen','EXAMEN'],['entrega','TAREA / ENTREGA'],['practica','PRÁCTICA / REPASO'],['cambio','CAMBIO DE CLASE']];
+ const tk=[['examen','EXAMEN'],['entrega','TAREA / ENTREGA'],['practica','PRÁCTICA / REPASO'],['recup','RECUPERACIÓN'],['cambio','CAMBIO DE CLASE']];
  const tplF=tk.map(([k,l])=>`<div class="border border-line p-3 space-y-2"><div class="text-sm font-bold text-acid">> ${l}</div><input class="inp" data-tk="${k}|t" value="${esc(T[k].t)}" placeholder="título"><textarea class="inp resize-y" rows="2" data-tk="${k}|m" placeholder="mensaje">${esc(T[k].m)}</textarea><div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><input class="inp" data-tk="${k}|tag" value="${esc(T[k].tag)}" placeholder="tag" list="tagList"><input class="inp" data-tk="${k}|icon" value="${esc(T[k].icon||'')}" placeholder="URL icono (opcional)"></div></div>`).join('');
- const appB=box('> APARIENCIA',`<div class="flex flex-wrap gap-2 items-center">${PRE_ACC.map(([n,c])=>`<button class="sw" data-aj="accent" data-v="${c}" title="${n}" style="background:${c}"></button>`).join('')}<input class="inp" type="color" data-aj="accent-pick" value="${acc}" style="width:3rem;height:2.4rem;padding:.2rem"></div><div class="flex flex-wrap gap-2">${[['compact','COMPACTO'],['normal','NORMAL'],['wide','AMPLIO']].map(([v,l])=>`<button class="btn btn-sm ${fs===v?'btn-pri':''}" data-aj="fs" data-v="${v}">[ ${l} ]</button>`).join('')}</div><div><button class="btn btn-sm ${CFG.hol===false?'':'btn-pri'}" data-aj="hol">[ FESTIVOS: ${CFG.hol===false?'OFF':'ON'} ]</button></div>`);
+ const appB=box('> APARIENCIA',`<div class="flex flex-wrap gap-2 items-center">${PRE_ACC.map(([n,c])=>`<button class="sw" data-aj="accent" data-v="${c}" title="${n}" style="background:${c}"></button>`).join('')}<button class="btn btn-sm" data-cp="acc"><span class="cpchip inline-block w-3 h-3" style="background:${acc}"></span>[ LIBRE ]</button></div><div class="flex flex-wrap gap-2">${[['compact','COMPACTO'],['normal','NORMAL'],['wide','AMPLIO']].map(([v,l])=>`<button class="btn btn-sm ${fs===v?'btn-pri':''}" data-aj="fs" data-v="${v}">[ ${l} ]</button>`).join('')}</div><div><button class="btn btn-sm ${CFG.hol===false?'':'btn-pri'}" data-aj="hol">[ FESTIVOS: ${CFG.hol===false?'OFF':'ON'} ]</button></div>`);
  const langB=box('> IDIOMA',`<div class="flex gap-2"><button class="btn btn-sm ${en?'':'btn-pri'}" data-aj="lang" data-v="es">[ ES ]</button><button class="btn btn-sm ${en?'btn-pri':''}" data-aj="lang" data-v="en">[ EN ]</button></div>`);
- const tcB=box('> REGLAS DE COLOR DEL CALENDARIO',['Examen','Entrega','Práctica','Repaso'].map(t=>`<label class="flex items-center justify-between gap-2 text-sm"><span>${TL[t]}</span><input class="inp" type="color" data-tc="${t}" value="${typC(t)}" style="width:3rem;height:2.2rem;padding:.2rem"></label>`).join('')+`<button class="btn btn-sm" data-aj="prio">[ PRIORIDAD: ${S.prio==='type'?'COLOR DE TIPO':'COLOR DE ASIGNATURA'} ]</button>`);
- const scB=box('> COLOR DE ASIGNATURAS',S.subjects.length?S.subjects.map(sj=>`<div class="flex flex-wrap items-center justify-between gap-2 text-sm"><span class="min-w-0 break-words">${esc(sj.name)}</span><span class="flex gap-1 flex-wrap">${SWC.map(c=>`<button class="sw" data-aj="scolor" data-v="${c}" data-sid="${sj.id}" style="background:${c};width:1.4rem;height:1.4rem;${sj.color===c?'outline:1px solid var(--accent);outline-offset:2px':''}"></button>`).join('')}</span></div>`).join(''):'<div class="text-mute text-sm">> SIN ASIGNATURAS</div>');
+ const tcB=box('> REGLAS DE COLOR DEL CALENDARIO',['Examen','Entrega','Práctica','Repaso'].map(t=>`<label class="flex items-center justify-between gap-2 text-sm"><span>${TL[t]}</span><button class="btn btn-sm" data-cp="tc:${t}"><span class="cpchip inline-block w-3 h-3" style="background:${typC(t)}"></span>[ COLOR ]</button></label>`).join('')+`<button class="btn btn-sm" data-aj="prio">[ PRIORIDAD: ${S.prio==='type'?'COLOR DE TIPO':'COLOR DE ASIGNATURA'} ]</button>`);
+ const scB=box('> COLOR DE ASIGNATURAS',S.subjects.length?S.subjects.map(sj=>`<div class="flex flex-wrap items-center justify-between gap-2 text-sm"><span class="min-w-0 break-words">${esc(sj.name)}</span><span><button class="btn btn-sm" data-cp="subj:${sj.id}"><span class="cpchip inline-block w-3 h-3" style="background:${sj.color||'#B4FF00'}"></span>[ COLOR ]</button></span></div>`).join(''):'<div class="text-mute text-sm">> SIN ASIGNATURAS</div>');
  const keysB=box('> ATAJOS DE TECLADO',Object.keys(DEFK).map(a=>`<div class="flex items-center justify-between gap-2 text-sm"><span class="min-w-0 break-words">${LBL[a]}</span><span class="flex items-center gap-2 shrink-0"><span class="font-bold text-acid">[ ${KEYS[a]?kl(KEYS[a]):'—'} ]</span><button class="btn btn-sm" data-rb="${a}">${LISTEN===a?'> PULSA TECLA':'[ REASIGNAR ]'}</button></span></div>`).join('')+'<div><button class="btn btn-sm btn-mute" data-rdef>[ RESTAURAR ]</button></div>');
  const pushB=box('> NOTIFICACIONES PUSH (ntfy.sh)',`<input class="inp" id="ajTopic" value="${esc(N.topic||'')}" placeholder="mi-canal-privado-123" autocomplete="off"><div class="flex flex-wrap gap-2"><button class="btn btn-sm" data-aj="push-save">[ GUARDAR CANAL ]</button><button class="btn btn-sm" data-aj="push-on">[ NOTIFICACIONES: ${ntfyOn()?'ON':'OFF'} ]</button><button class="btn btn-sm" data-aj="push-test">[ TEST PUSH ]</button></div><details open class="border border-line p-3 space-y-3"><summary class="cursor-pointer font-bold text-acid">// PLANTILLAS DE AVISO</summary><div class="text-mute text-sm break-words pt-2">> VARIABLES: {asignatura} {titulo} {fecha} {hora} {fin} {aula} {tipo}</div><div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">${tplF}</div><datalist id="tagList"><option value="rotating_light"></option><option value="memo"></option><option value="terminal"></option><option value="clock3"></option><option value="warning"></option><option value="fire"></option></datalist><div class="flex flex-wrap gap-2 pt-2"><button class="btn btn-sm" data-aj="tpl-save">[ GUARDAR PLANTILLAS ]</button><button class="btn btn-sm btn-mute" data-aj="tpl-reset">[ RESTAURAR ]</button></div></details>`,'md:col-span-2');
- const mdB=box('> CONEXIÓN MOODLE (iCal .ics)',`<input class="inp" id="mdUrl" value="${esc(M.url||'')}" placeholder="URL privada del calendario (.ics)" autocomplete="off"><div class="flex flex-wrap gap-2 items-center"><button class="btn btn-sm" data-aj="md-auto">[ AUTO-SYNC AL ABRIR: ${M.auto?'ON':'OFF'} ]</button><button class="btn btn-sm" data-aj="md-sync">[ SINCRONIZAR MOODLE ]</button><span class="text-sm text-mute" id="mdSt">${MDST}</span></div><div class="flex flex-wrap gap-2"><button class="btn btn-sm" data-aj="md-save">[ GUARDAR URL Y VÍNCULOS ]</button></div><div class="text-mute text-sm break-words">> VÍNCULOS: si el texto de Moodle contiene la palabra, se asigna esa asignatura</div><div class="space-y-2">${(M.map||[]).map((x,i)=>`<div class="flex flex-wrap gap-2 items-center"><input class="inp" data-mdk="${i}" value="${esc(x.k)}" placeholder="texto, ej. SOR" style="flex:1 1 8rem"><select class="inp" data-mds="${i}" style="flex:1 1 10rem"><option value="">— ninguna —</option>${S.subjects.map(sj=>`<option value="${esc(sj.name)}"${sj.name===x.s?' selected':''}>${esc(sj.name)}</option>`).join('')}</select><button class="btn btn-sm btn-x" data-aj="md-del" data-v="${i}">[ x ]</button></div>`).join('')}</div><div><button class="btn btn-sm" data-aj="md-add">[ + VÍNCULO ]</button></div>`,'md:col-span-2');
+ const mdB=box('> CONEXIÓN MOODLE (iCal .ics)',`<input class="inp" id="mdUrl" value="${esc(M.url||'')}" placeholder="URL privada del calendario (.ics)" autocomplete="off"><div class="flex flex-wrap gap-2 items-center"><button class="btn btn-sm" data-aj="md-auto">[ AUTO-SYNC AL ABRIR: ${M.auto?'ON':'OFF'} ]</button><button class="btn btn-sm" data-aj="md-sync">[ SINCRONIZAR MOODLE ]</button><label class="btn btn-sm">[ SUBIR ARCHIVO .ICS ]<input type="file" accept=".ics" id="mdFile" class="hidden"></label><span class="text-sm text-mute" id="mdSt">${MDST}</span></div><div class="flex flex-wrap gap-2"><button class="btn btn-sm" data-aj="md-save">[ GUARDAR URL Y VÍNCULOS ]</button></div><div class="text-mute text-sm break-words">> VÍNCULOS: si el texto de Moodle contiene la palabra, se asigna esa asignatura</div><div class="space-y-2">${(M.map||[]).map((x,i)=>`<div class="flex flex-wrap gap-2 items-center"><input class="inp" data-mdk="${i}" value="${esc(x.k)}" placeholder="texto, ej. SOR" style="flex:1 1 8rem"><select class="inp" data-mds="${i}" style="flex:1 1 10rem"><option value="">— ninguna —</option>${S.subjects.map(sj=>`<option value="${esc(sj.name)}"${sj.name===x.s?' selected':''}>${esc(sj.name)}</option>`).join('')}</select><button class="btn btn-sm btn-x" data-aj="md-del" data-v="${i}">[ x ]</button></div>`).join('')}</div><div><button class="btn btn-sm" data-aj="md-add">[ + VÍNCULO ]</button></div>`,'md:col-span-2');
  const syncB=box('> SINCRONIZACIÓN (GitHub Gist)',`<input class="inp" type="password" id="ajToken" value="${esc(CFG.token||'')}" placeholder="token (scope gist)" autocomplete="off"><input class="inp" id="ajGist" value="${esc(CFG.gist||'')}" placeholder="Gist ID (vacío = nuevo)" autocomplete="off"><div class="flex flex-wrap gap-2"><button class="btn btn-sm" data-aj="sync-save">[ GUARDAR SYNC ]</button><button class="btn btn-sm" id="btnNow">[ SYNC AHORA ]</button></div><div class="flex flex-wrap gap-2"><button class="btn btn-sm" data-aj="export">[ EXPORTAR JSON ]</button><button class="btn btn-sm btn-mute" id="btnReset">[ RESET DATA ]</button></div>`);
- modal(`<div class="p-5 space-y-4"><div class="flex justify-between items-center gap-3"><h3 class="font-bold text-acid">// AJUSTES</h3><button class="btn btn-sm btn-x" data-close>[ x ]</button></div><div class="grid gap-4 md:grid-cols-2">${appB}${langB}${tcB}${scB}${keysB}${pushB}${mdB}${syncB}</div></div>`);
+ const secB=box('> SEGURIDAD & CIFRADO',`<div class="text-mute text-sm break-words">> AES-GCM 256 con PBKDF2. Cifra el JSON que se sube al Gist. La clave no se guarda: si la olvidas, esos datos no se recuperan.</div><div class="text-sm">ESTADO: ${CFG.enc?(MPASS?'CIFRADO · DESBLOQUEADO':'CIFRADO · BLOQUEADO'):'SIN CIFRADO'}</div><div class="text-mute text-sm break-words">> El token de GitHub y el canal ntfy se guardan sin cifrar en este navegador.</div><input class="inp" type="password" id="ajPass" placeholder="clave maestra (mín. 8)" autocomplete="new-password"><div class="flex flex-wrap gap-2">${CFG.enc?'<button class="btn btn-sm" data-aj="enc-unlock">[ DESBLOQUEAR ]</button><button class="btn btn-sm btn-mute" data-aj="enc-off">[ DESACTIVAR ]</button>':'<button class="btn btn-sm btn-pri" data-aj="enc-on">[ ACTIVAR CIFRADO ]</button>'}</div>`);
+ modal(`<div class="p-5 space-y-4"><div class="flex justify-between items-center gap-3"><h3 class="font-bold text-acid">// AJUSTES</h3><button class="btn btn-sm btn-x" data-close>[ x ]</button></div><div class="grid gap-4 md:grid-cols-2">${appB}${langB}${tcB}${scB}${keysB}${pushB}${mdB}${syncB}${secB}</div></div>`);
 }
 function openKeys(){openAjustes();}
 function ajAct(b){
@@ -420,6 +486,9 @@ function ajAct(b){
  if(a==='md-sync')return syncMoodle(true);
  if(a==='md-add'){CFG.moodle=Object.assign({url:'',auto:false,map:[]},CFG.moodle,{map:[...readMap(),{k:'',s:''}]});saveCfg();return openAjustes();}
  if(a==='md-del'){const mp=readMap();mp.splice(+b.dataset.v,1);CFG.moodle=Object.assign({url:'',auto:false,map:[]},CFG.moodle,{map:mp});saveCfg();return openAjustes();}
+ if(a==='enc-on'){const p=$('ajPass').value;if(p.length<8)return toast('> CLAVE DE 8 CARACTERES COMO MÍNIMO');MPASS=p;CFG.enc=true;saveCfg();return sync(true).then(()=>openAjustes());}
+ if(a==='enc-unlock'){const p=$('ajPass').value;if(!p)return toast('> INTRODUCE LA CLAVE MAESTRA');MPASS=p;return sync(true).then(()=>openAjustes());}
+ if(a==='enc-off'){CFG.enc=false;delete CFG.encSalt;MPASS=null;saveCfg();toast('> CIFRADO DESACTIVADO');return openAjustes();}
  if(a==='export'){const u=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:'application/json'})),x=document.createElement('a');x.href=u;x.download='acad-os.json';x.click();URL.revokeObjectURL(u);}
 }
 $('btnAjustes').onclick=openAjustes;
@@ -430,7 +499,7 @@ $('calNext').onclick=()=>{calRef.setMonth(calRef.getMonth()+1);renderCal();};
 $('calToday').onclick=()=>{calRef=new Date();calRef.setDate(1);selDay=ymd(new Date());renderCal();};
 $('evList').addEventListener('click',rowAct);
 $('modalBox').addEventListener('click',e=>{
- const sw=e.target.closest('[data-sw]');if(sw&&$('dayF')){$('dayF').querySelector('[name=color]').value=sw.dataset.sw;return;}
+ const sw=e.target.closest('[data-sw]');if(sw&&$('dayF')){$('dayF').querySelector('[name=color]').value=sw.dataset.sw;paintCP();return;}
  const b=e.target.closest('[data-dact]');
  if(b&&dayDate){const ev=S.events.find(x=>x.id===b.closest('[data-dev]').dataset.dev);if(!ev)return;
   if(b.dataset.dact==='done')ev.ok=true;else{if(!confirm('¿Eliminar evento?'))return;delEvt(ev);}
@@ -447,7 +516,7 @@ updAuto();
 
 /* ---- Asignaturas: Asignatura > Temas > Criterios > Notas ---- */
 const openT=new Set();
-const cAvg=c=>{const g=c.notes.filter(n=>n.g!=null).map(n=>n.g);return g.length?g.reduce((a,b)=>a+b,0)/g.length:null;};
+const cAvg=c=>{const rc={};c.notes.forEach(n=>{if(n.rec&&n.of&&n.g!=null)rc[n.of]=n.g;});const g=c.notes.filter(n=>!n.rec).map(n=>rc[n.id]!=null?rc[n.id]:n.g).filter(v=>v!=null);return g.length?g.reduce((a,b)=>a+b,0)/g.length:null;};
 function tStat(t){let sum=0,wE=0,wP=0,W=0,pc=0;t.criteria.forEach(c=>{const w=+c.w||0,a=cAvg(c);W+=w;if(a!=null){sum+=a*w;wE+=w;}else{wP+=w;pc++;}});return{sum,wE,wP,W,pc,grade:wE?sum/wE:null};}
 function sStat(s){const T=s.topics.filter(t=>t.criteria.length).map(tStat),g=T.map(t=>t.grade).filter(v=>v!=null);return{n:T.length,gr:g.length,avg:g.length?g.reduce((a,b)=>a+b,0)/g.length:null,sumS:T.reduce((a,t)=>a+t.sum,0),sumR:T.reduce((a,t)=>a+t.wP,0),pend:T.reduce((a,t)=>a+t.pc,0)};}
 const card=id=>document.querySelector(`[data-subj="${id}"]`);
@@ -462,10 +531,11 @@ function runSim(id){
  const x=(100*st.n*T-st.sumS)/st.sumR;
  out.innerHTML=x<=0?`<span class="text-acid">■ ASEGURADO · ya superas ${T.toFixed(2)}</span>`:x>10?`<span class="text-neon">■ IMPOSIBLE · requeriría ${x.toFixed(2)} (máx. 10)</span>`:`<span class="text-acid">■ NECESITAS ${(Math.ceil(x*100-1e-9)/100).toFixed(2)} DE MEDIA</span><div class="text-mute mt-1">en ${st.pend} criterio(s) sin nota · media de temas</div>`;
 }
-const noteH=n=>`<div class="flex items-center gap-1 border border-line bg-bg p-1" data-sn="${n.id}"><input class="inp" data-k="nl" value="${esc(n.l)}" style="padding:.35rem .4rem;min-width:0"><input class="inp" data-k="ng" type="number" min="0" max="10" step="0.01" value="${n.g??''}" style="padding:.35rem .4rem;width:4.5rem"><button class="btn btn-sm btn-x" data-act="delNote" style="padding:.3rem .45rem">[x]</button></div>`;
-const critH=c=>`<div class="border border-line bg-bg p-3 space-y-3" data-crit="${c.id}"><div class="flex gap-2"><input class="inp" data-k="cname" value="${esc(c.n)}" placeholder="criterio"><input class="inp" data-k="cw" type="number" min="0" max="100" step="1" value="${c.w}" style="width:5.5rem;flex:none" placeholder="%"><button class="btn btn-sm btn-x" data-act="delCrit">[ x ]</button></div><div class="flex flex-wrap justify-between items-center gap-2 text-sm"><span class="text-mute">MEDIA: <span class="text-acid font-bold" data-f="cavg">—</span></span><button class="btn btn-sm" data-act="addNote">[ + NOTA ]</button></div><div class="grid grid-cols-2 md:grid-cols-3 gap-2">${c.notes.map(noteH).join('')}</div></div>`;
+const noteH=(n,c)=>{const rc=c.notes.find(x=>x.rec&&x.of===n.id&&x.g!=null),hasR=c.notes.some(x=>x.rec&&x.of===n.id);
+ return `<div class="flex flex-wrap items-center gap-1 border border-line bg-bg p-1" data-sn="${n.id}">${n.rec?'<span class="text-xs font-bold" style="color:#F59E0B">[ RECUP ]</span>':''}<input class="inp" data-k="nl" value="${esc(n.l)}" style="padding:.35rem .4rem;min-width:0;flex:1 1 6rem"><input class="inp" data-k="ng" type="number" min="0" max="10" step="0.01" value="${n.g??''}" style="padding:.35rem .4rem;width:4.5rem"><button class="btn btn-sm btn-x" data-act="delNote" style="padding:.3rem .45rem">[x]</button>${!n.rec&&!hasR?'<button class="btn btn-sm" data-act="addRec" style="padding:.3rem .45rem">[ RECUP ]</button>':''}${rc?`<span class="text-sm"><s class="text-mute">${n.g??'—'}</s> → <span class="text-acid font-bold">${rc.g.toFixed(2)}</span></span>`:''}</div>`;};
+const critH=c=>`<div class="border border-line bg-bg p-3 space-y-3" data-crit="${c.id}"><div class="flex gap-2"><input class="inp" data-k="cname" value="${esc(c.n)}" placeholder="criterio"><input class="inp" data-k="cw" type="number" min="0" max="100" step="1" value="${c.w}" style="width:5.5rem;flex:none" placeholder="%"><button class="btn btn-sm btn-x" data-act="delCrit">[ x ]</button></div><div class="flex flex-wrap justify-between items-center gap-2 text-sm"><span class="text-mute">MEDIA: <span class="text-acid font-bold" data-f="cavg">—</span></span><button class="btn btn-sm" data-act="addNote">[ + NOTA ]</button></div><div class="grid grid-cols-2 md:grid-cols-3 gap-2">${c.notes.map(n=>noteH(n,c)).join('')}</div></div>`;
 const topH=t=>`<div class="border border-line" data-topic="${t.id}"><div class="flex items-center gap-2 p-2 bg-bg"><button class="btn btn-sm flex-1 text-left" data-act="togTopic"><span data-f="ttl"></span></button><button class="btn btn-sm btn-x" data-act="delTopic">[ x ]</button></div><div class="${openT.has(t.id)?'':'hidden'} p-3 space-y-3" data-f="body"><div class="flex gap-2 items-center"><span class="text-mute text-sm">> TEMA</span><input class="inp" data-k="tname" value="${esc(t.name)}"></div>${t.criteria.map(critH).join('')}<div class="flex flex-wrap justify-between items-center gap-2"><button class="btn btn-sm" data-act="addCrit">[ + CRITERIO ]</button><span class="text-sm" data-f="tsum"></span></div></div></div>`;
-const subjH=s=>`<div class="panel p-5 flex flex-col gap-4" data-subj="${s.id}"><div class="flex items-center gap-2"><span style="color:${s.color||'var(--accent)'}">■</span><input class="inp font-bold" data-k="sname" value="${esc(s.name)}"><button class="btn btn-sm btn-x" data-act="delSubj">[ x ]</button></div><div class="flex flex-wrap gap-2 items-center"><span class="text-mute text-sm">> COLOR</span>${SWC.map(c=>`<button class="sw" data-act="scolor" data-v="${c}" style="background:${c}"></button>`).join('')}</div><div class="border border-line bg-bg p-3 flex flex-wrap justify-between items-center gap-3"><div><div class="text-mute text-sm">NOTA MEDIA FINAL</div><div class="text-acid text-2xl font-bold" data-f="avg">—</div><div class="text-mute text-sm" data-f="prog"></div></div><button class="btn btn-sm" data-act="addTopic">[ + TEMA ]</button></div><div class="space-y-3">${s.topics.map(topH).join('')}</div><div><button class="btn w-full" data-act="sim">[ SIMULADOR ]</button><div class="${openSim.has(s.id)?'':'hidden'} mt-3 border border-line bg-bg p-3 space-y-3" data-f="simbox"><input class="inp" data-k="target" type="number" step="0.1" min="0" max="10" placeholder="nota objetivo de la asignatura, ej. 5.0"><div class="text-sm" data-f="res"></div></div></div></div>`;
+const subjH=s=>`<div class="panel p-5 flex flex-col gap-4" data-subj="${s.id}" style="border-left:4px solid ${s.color||'#22252A'}"><div class="flex items-center gap-2"><span style="color:${s.color||'var(--accent)'}">■</span><input class="inp font-bold" data-k="sname" value="${esc(s.name)}"><button class="btn btn-sm btn-x" data-act="delSubj">[ x ]</button></div><div class="flex flex-wrap gap-2 items-center"><span class="text-mute text-sm">> COLOR</span><button class="btn btn-sm" data-cp="subj:${s.id}"><span class="cpchip inline-block w-3 h-3" style="background:${s.color||'#B4FF00'}"></span>[ COLOR ]</button></div><div class="border border-line bg-bg p-3 flex flex-wrap justify-between items-center gap-3"><div><div class="text-mute text-sm">NOTA MEDIA FINAL</div><div class="text-acid text-2xl font-bold" data-f="avg">—</div><div class="text-mute text-sm" data-f="prog"></div></div><button class="btn btn-sm" data-act="addTopic">[ + TEMA ]</button></div><div class="space-y-3">${s.topics.map(topH).join('')}</div><div><button class="btn w-full" data-act="sim">[ SIMULADOR ]</button><div class="${openSim.has(s.id)?'':'hidden'} mt-3 border border-line bg-bg p-3 space-y-3" data-f="simbox"><input class="inp" data-k="target" type="number" step="0.1" min="0" max="10" placeholder="nota objetivo de la asignatura, ej. 5.0"><div class="text-sm" data-f="res"></div></div></div></div>`;
 function renderSubjects(){$('subjGrid').innerHTML=S.subjects.length?S.subjects.map(subjH).join(''):'<div class="text-mute">> SIN ASIGNATURAS · PULSA [ + AÑADIR ]</div>';S.subjects.forEach(s=>paint(s.id));applyLang();}
 function paint(id){
  const s=subj(id),el=card(id);if(!s||!el)return;
@@ -503,22 +573,41 @@ async function gh(p,o={}){
  return r.json();
 }
 function setSync(t,c='text-mute'){const el=$('syncState');el.textContent=t;el.className='hidden sm:inline '+c;}
+let MPASS=null;
+const b64=u=>{let s='';new Uint8Array(u).forEach(x=>{s+=String.fromCharCode(x);});return btoa(s);};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function keyFor(pass,salt){const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:200000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
+async function packS(){
+ if(!CFG.enc)return JSON.stringify(S);
+ if(!CFG.encSalt){CFG.encSalt=b64(crypto.getRandomValues(new Uint8Array(16)));saveCfg();}
+ const iv=crypto.getRandomValues(new Uint8Array(12)),key=await keyFor(MPASS,unb64(CFG.encSalt));
+ const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(S)));
+ return JSON.stringify({enc:1,salt:CFG.encSalt,iv:b64(iv),data:b64(ct)});
+}
+async function unpackEnv(o){
+ let pt;
+ try{const key=await keyFor(MPASS,unb64(o.salt));pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(o.iv)},key,unb64(o.data));}
+ catch(_){throw new Error('CLAVE INCORRECTA');}
+ return JSON.parse(new TextDecoder().decode(pt));
+}
 async function sync(manual){
  if(!CFG.token){if(manual)toast('> SIN TOKEN · MODO LOCAL');return;}
+ if(CFG.enc&&!MPASS){setSync('✖ CLAVE','text-neon');if(manual)toast('> INTRODUCE LA CLAVE MAESTRA EN AJUSTES');return;}
  setSync('◌ SYNC…');
  try{
-  if(!CFG.gist){
-   const g=await gh('/gists',{method:'POST',body:JSON.stringify({description:'ACAD//OS',public:false,files:{[FILE]:{content:JSON.stringify(S)}}})});
-   CFG.gist=g.id;saveCfg();
-  }else{
+  if(!CFG.gist){const g=await gh('/gists',{method:'POST',body:JSON.stringify({description:'ACAD//OS',public:false,files:{[FILE]:{content:await packS()}}})});CFG.gist=g.id;saveCfg();}
+  else{
    const g=await gh('/gists/'+CFG.gist),f=g.files&&g.files[FILE];
-   const rem=f?JSON.parse(f.truncated?await (await fetch(f.raw_url)).text():f.content):null;
+   const raw=f?(f.truncated?await (await fetch(f.raw_url)).text():f.content):null;
+   const ro=raw?JSON.parse(raw):null;
+   let rem=ro;
+   if(ro&&ro.enc){if(!MPASS)throw new Error('CLAVE MAESTRA REQUERIDA');CFG.encSalt=ro.salt;saveCfg();rem=await unpackEnv(ro);}
    if(rem&&(rem.updatedAt||0)>(S.updatedAt||0)){S=rem;localStorage.setItem(DK,JSON.stringify(S));renderAll();}
-   else await gh('/gists/'+CFG.gist,{method:'PATCH',body:JSON.stringify({files:{[FILE]:{content:JSON.stringify(S)}}})});
+   else await gh('/gists/'+CFG.gist,{method:'PATCH',body:JSON.stringify({files:{[FILE]:{content:await packS()}}})});
   }
   setSync('● '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}),'text-acid');
   if(manual)toast('> SINCRONIZADO');
- }catch(err){setSync('✖ ERROR','text-neon');if(manual)toast('> ERROR · '+err.message);}
+ }catch(err){if(err.message==='CLAVE INCORRECTA')MPASS=null;setSync('✖ ERROR','text-neon');if(manual)toast('> ERROR · '+err.message);}
 }
 
 function renderAll(){renderMando();renderHabits();renderCal();renderSubjects();renderDock();renderPad();renderSchedule();applyLang();}
@@ -560,6 +649,7 @@ $('subjGrid').addEventListener('click',e=>{
  if(a==='delTopic'){if(confirm('¿Eliminar tema?')){s.topics=s.topics.filter(x=>x!==t);save();renderSubjects();}return;}
  if(a==='addCrit'){t.criteria.push({id:uid(),n:'Nuevo criterio',w:0,notes:[]});save();renderSubjects();return;}
  if(!c)return;
+ if(a==='addRec'){const on=c.notes.find(x=>x.id===b.closest('[data-sn]').dataset.sn);if(on){c.notes.splice(c.notes.indexOf(on)+1,0,{id:uid(),l:'RECUP · '+on.l,g:null,rec:true,of:on.id});save();renderSubjects();}return;}
  if(a==='delCrit'){t.criteria=t.criteria.filter(x=>x!==c);save();renderSubjects();}
  if(a==='addNote'){c.notes.push({id:uid(),l:'Nota '+(c.notes.length+1),g:null});save();renderSubjects();}
  if(a==='delNote'){const nid=b.closest('[data-sn]').dataset.sn;c.notes=c.notes.filter(x=>x.id!==nid);save();renderSubjects();}
