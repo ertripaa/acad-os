@@ -3,7 +3,7 @@
    Solo accede al archivo que crea la propia app; no toca tus carpetas personales. */
 
 // ====== CONFIGURACIÓN: pega aquí tu Client ID de Google Cloud (OAuth 2.0, tipo "Aplicación web") ======
-const CLIENT_ID = "TU_CLIENT_ID_AQUI";
+const CLIENT_ID = "59339615549-ci0angsnm0k14d157bggvat8msrsl7ug.apps.googleusercontent.com";
 // =========================================================================================================
 
 const SCOPE = "https://www.googleapis.com/auth/drive.appdata";
