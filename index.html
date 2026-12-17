@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<!-- ACAD//OS v1.3 PWA + DRIVE · Changelog: (1) separación en index.html, style.css, app.js, drive.js, manifest.json y sw.js; (2) instalable como app en móvil y PC (manifest y service worker, funciona sin conexión); (3) sincronización opcional con Google Drive (carpeta appdata, OAuth con Google Identity Services); (4) auditoría con ESLint y prueba en DOM simulado: referencia rota de updAuto eliminada; (5) CSP sin scripts inline -->
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#050505">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="ACAD//OS">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://www.googleapis.com https://accounts.google.com https://generativelanguage.googleapis.com https://corsproxy.io https://api.codetabs.com https://api.allorigins.win; img-src 'self' data: blob:; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<title>ACAD//OS · Gestor académico</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="sticky top-0 z-40 bg-bg border-b border-line">
+ <div class="flex flex-wrap items-center justify-between gap-2 px-3 md:px-6 py-3">
+  <div class="flex items-center gap-3 whitespace-nowrap"><span class="font-bold text-acid tracking-wider">■ ACAD//OS</span><span class="text-sm text-[#94A3B8] border border-[#22252A] px-2 py-0.5">v1.3 // PWA + DRIVE</span></div>
+  <div class="flex flex-wrap items-center justify-end gap-2">
+      <button class="btn btn-sm" id="btnPad">[ >_ NOTAS ]</button>
+   <button class="btn btn-sm" id="btnDrive">[ DRIVE: DESCONECTADO ]</button><button class="btn btn-sm" id="btnAi">[ >_ AI ]</button><button class="btn btn-sm" id="btnAjustes">[ AJUSTES ]</button>
+  </div>
+ </div>
+ <nav class="flex border-t border-line px-2 md:px-6 overflow-x-auto">
+  <button class="tab" data-tab="mando">[ 01 // <span class="hidden md:inline">CENTRO DE MANDO</span><span class="md:hidden">MANDO</span> ]</button>
+  <button class="tab" data-tab="cal">[ 02 // <span class="hidden md:inline">CALENDARIO &amp; AGENDA</span><span class="md:hidden">AGENDA</span> ]</button>
+  <button class="tab" data-tab="notas">[ 03 // <span class="hidden md:inline">ASIGNATURAS &amp; NOTAS</span><span class="md:hidden">NOTAS</span> ]</button>
+  <button class="tab" data-tab="horario">[ 04 // HORARIO ]</button>
+ </nav>
+ <div id="dock" class="flex items-center gap-2 px-3 md:px-6 py-2 border-t border-line overflow-x-auto"></div>
+</header>
+
+<main class="max-w-[1400px] mx-auto p-3 md:p-6">
+ <section id="v-mando" class="grid gap-6 lg:grid-cols-5">
+  <div class="panel p-4 md:p-5 lg:col-span-2">
+   <h2 class="font-bold text-acid mb-4">// RADAR DE ENTREGAS</h2>
+   <div id="radar" class="space-y-3"></div>
+  </div>
+  <div class="panel p-4 md:p-5 lg:col-span-3">
+   <h2 class="font-bold text-acid mb-4">// FOCO DIARIO</h2>
+   <div id="progress" class="mb-4"></div>
+   <form id="taskForm" class="flex flex-wrap gap-2 mb-4">
+    <input id="taskText" class="inp flex-1 min-w-[12rem]" placeholder="> nueva tarea...">
+    <label class="flex items-center gap-2 border border-line px-3 text-mute"><input id="taskCrit" type="checkbox">CRÍTICO</label>
+    <button class="btn btn-pri" type="submit">[ + AÑADIR ]</button>
+   </form>
+   <ul id="focus" class="space-y-2"></ul>
+  </div>
+  <div class="panel p-4 md:p-5 lg:col-span-5">
+   <div class="flex flex-wrap items-center justify-between gap-3 mb-4"><h2 class="font-bold text-acid">// DAILY STREAK</h2><div id="streak" class="font-bold text-acid"></div></div>
+   <div id="habits" class="flex flex-wrap gap-2 mb-4"></div>
+   <form id="habitForm" class="flex gap-2"><input id="habitText" class="inp flex-1" placeholder="> nuevo hábito diario..."><button class="btn btn-pri" type="submit">[ + ]</button></form>
+  </div>
+ </section>
+
+ <section id="v-cal" class="hidden">
+ <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+  <div class="flex flex-wrap gap-2"><button class="btn btn-sm" id="calPrev">[ &lt; ]</button><button class="btn btn-sm" id="calToday">[ HOY ]</button><button class="btn btn-sm" id="calNext">[ &gt; ]</button></div>
+  <h3 id="calTitle" class="font-bold text-acid"></h3>
+  <button class="btn btn-pri" id="btnNewEv">[ + NUEVO EVENTO ]</button>
+ </div>
+ <div class="grid gap-6 lg:grid-cols-[13fr_7fr]">
+  <div class="panel p-3 md:p-4 min-w-0"><div id="calGrid" class="grid grid-cols-7 gap-px bg-line border border-line"></div></div>
+  <div class="panel p-4 md:p-5 min-w-0"><h2 class="font-bold text-acid mb-4">// PRÓXIMOS EVENTOS</h2><div id="evList" class="space-y-3"></div></div>
+ </div>
+</section>
+<section id="v-notas" class="hidden">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+   <h2 class="font-bold text-acid">// ASIGNATURAS &amp; NOTAS</h2>
+   <button class="btn btn-pri" id="btnAddSubj">[ + AÑADIR ]</button>
+  </div>
+  <div id="subjGrid" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3"></div>
+ </section>
+ <section id="v-horario" class="hidden">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-4"><h2 class="font-bold text-acid">// HORARIO SEMANAL</h2><div class="flex flex-wrap gap-2"><button class="btn btn-pri" id="btnAddClass">[ + CLASE ]</button></div></div>
+  <div id="live" class="panel p-4 mb-4"></div>
+  <div id="week" class="grid gap-px bg-line border border-line md:grid-cols-5"></div>
+ </section>
+</main>
+
+<aside id="pad" class="invisible translate-x-full fixed top-0 right-0 z-[45] h-full w-full sm:w-[480px] bg-panel border-l border-line flex flex-col transition-[transform,visibility] duration-200">
+ <div class="flex items-center justify-between gap-2 p-3 border-b border-line"><span class="font-bold text-acid">// SCRATCHPAD</span><div class="flex gap-2"><button class="btn btn-sm btn-pri" id="btnNoteAdd">[ + NOTA ]</button><button class="btn btn-sm btn-x" id="btnPadClose">[ x ]</button></div></div>
+ <div id="padList" class="flex-1 overflow-y-auto p-3 space-y-3"></div>
+</aside>
+<aside id="ai" class="invisible translate-x-full fixed top-0 right-0 z-[46] h-full w-full sm:w-[540px] bg-panel border-l border-line flex flex-col transition-[transform,visibility] duration-200">
+ <div class="flex flex-wrap items-center justify-between gap-2 p-3 border-b border-line"><span class="font-bold text-acid">// AI AGENTS</span><div class="flex flex-wrap gap-2"><button class="btn btn-sm" id="aiSwarm">[ SWARM: OFF ]</button><button class="btn btn-sm" id="aiClr">[ LIMPIAR ]</button><button class="btn btn-sm btn-x" id="aiX">[ x ]</button></div></div>
+ <div id="aiLog" class="flex-1 overflow-y-auto p-3 space-y-3"></div>
+ <form id="aiF" class="p-3 border-t border-line space-y-2"><textarea class="inp resize-y" id="aiIn" rows="2" placeholder="> escribe tu duda o tarea..."></textarea><div class="flex justify-end"><button class="btn btn-pri" type="submit" id="aiGo">[ ENVIAR ]</button></div></form>
+</aside>
+<div id="modal" class="hidden fixed inset-0 z-50 items-center justify-center bg-black/80 p-3"><div id="modalBox" class="panel w-full max-w-3xl max-h-[90vh] overflow-y-auto"></div></div>
+<div id="toast" class="hidden"></div>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="drive.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>
